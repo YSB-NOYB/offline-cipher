@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; media-src 'none'; font-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>OFFLINE CIPHER // 本地加密终端</title>
+<style>
+  :root{
+    --bg:#080b0e;
+    --panel:#0e1419;
+    --panel2:#121b22;
+    --line:#24333d;
+    --line2:#35505f;
+    --fg:#c8d7de;
+    --dim:#6f8794;
+    --cyan:#4fd1c5;
+    --green:#5fe08a;
+    --amber:#f0b862;
+    --red:#ff6b6b;
+    --shadow:0 18px 50px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;min-height:100%}
+  body{
+    background:
+      radial-gradient(900px 500px at 12% -10%,rgba(79,209,197,.09),transparent 65%),
+      radial-gradient(800px 500px at 92% 0%,rgba(95,224,138,.06),transparent 60%),
+      var(--bg);
+    color:var(--fg);
+    font-family:"Cascadia Mono","Consolas","SFMono-Regular",Menlo,Monaco,"Courier New",monospace;
+    font-size:14px;
+    line-height:1.6;
+    padding:28px 18px 44px;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:99;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.014) 0 1px,transparent 1px 3px);
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 22px;margin-bottom:22px}
+  h1{font-size:26px;letter-spacing:.16em;margin:0;color:#eaf6f3;text-shadow:0 0 24px rgba(79,209,197,.28)}
+  h1 span{color:var(--cyan)}
+  .sub{color:var(--dim);font-size:12px;letter-spacing:.06em}
+  .badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{
+    border:1px solid var(--line2);border-radius:3px;padding:5px 9px;
+    font-size:11px;letter-spacing:.08em;color:var(--dim);background:rgba(10,18,22,.7)
+  }
+  .badge.on{color:var(--green);border-color:rgba(95,224,138,.45);background:rgba(95,224,138,.07)}
+  .badge.warn{color:var(--amber);border-color:rgba(240,184,98,.45);background:rgba(240,184,98,.07)}
+
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);
+    padding:18px 20px;margin-bottom:18px;
+  }
+  .card h2{
+    margin:0 0 14px;font-size:12px;letter-spacing:.2em;color:var(--cyan);
+    font-weight:600;border-bottom:1px dashed var(--line);padding-bottom:9px
+  }
+  .card h2 em{font-style:normal;color:var(--dim);letter-spacing:.04em;margin-left:10px;font-size:11px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+  label{display:block;font-size:11px;letter-spacing:.12em;color:var(--dim);margin:0 0 6px}
+  textarea,input[type=text],input[type=password]{
+    width:100%;background:#070b0e;color:var(--fg);border:1px solid var(--line);
+    border-radius:4px;padding:10px 12px;font:inherit;outline:none;resize:vertical;
+    transition:border-color .15s,box-shadow .15s
+  }
+  textarea:focus,input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(79,209,197,.09)}
+  textarea{min-height:126px;line-height:1.55}
+  textarea.out{background:#05090b;color:#a9e8dc;min-height:112px}
+  .plainout{color:#d8f5e4!important}
+  input[type=password]::-ms-reveal{display:none}
+  .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .row.tight{margin-top:7px}
+  .meta{font-size:11px;color:var(--dim);margin-top:5px;min-height:17px;word-break:break-all}
+
+  button{
+    background:#101a20;color:var(--fg);border:1px solid var(--line2);border-radius:4px;
+    padding:8px 14px;font:inherit;font-size:12px;letter-spacing:.08em;cursor:pointer;
+    transition:.15s;white-space:nowrap
+  }
+  button:hover{border-color:var(--cyan);color:#fff;background:#14242a}
+  button:active{transform:translateY(1px)}
+  button.primary{background:rgba(79,209,197,.12);border-color:rgba(79,209,197,.6);color:var(--cyan)}
+  button.primary:hover{background:rgba(79,209,197,.22);color:#d7fffa}
+  button.ghost{background:transparent;border-color:var(--line);color:var(--dim)}
+  button.ghost:hover{color:var(--fg)}
+  button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+  .keyfield{display:flex;gap:8px}
+  .keyfield input{flex:1}
+  .fp{color:var(--amber);font-size:11px;letter-spacing:.1em}
+  .status{font-size:11px;letter-spacing:.04em;min-height:18px;margin-top:8px}
+  .status.ok{color:var(--green)}
+  .status.err{color:var(--red)}
+  .status.info{color:var(--dim)}
+  .divider{height:1px;background:var(--line);margin:16px 0}
+  .hint{font-size:11px;color:var(--dim);line-height:1.7}
+  .hint b{color:var(--amber);font-weight:600}
+  footer{
+    margin-top:22px;padding-top:14px;border-top:1px dashed var(--line);
+    color:var(--dim);font-size:11px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center
+  }
+  footer .dot{color:var(--green)}
+  .mono-mark{color:var(--cyan)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>OFFLINE<span>//</span>CIPHER</h1>
+      <div class="sub">本地加密终端 &nbsp;·&nbsp; 单文件 &nbsp;·&nbsp; 无服务端 &nbsp;·&nbsp; 无遥测</div>
+    </div>
+    <div class="badges">
+      <span class="badge" id="netBadge">网络：检测中</span>
+      <span class="badge">AES-256-GCM</span>
+      <span class="badge">PBKDF2-SHA256</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>01 / 密钥 <em>同一密钥用于加密与解密，随时可换</em></h2>
+    <label for="keyInput">密钥 / KEY</label>
+    <div class="keyfield">
+      <input type="password" id="keyInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入任意密钥，或点右侧一键生成">
+      <button type="button" class="ghost" id="toggleKey" title="显示 / 隐藏密钥">显示</button>
+    </div>
+    <div class="meta">
+      <span class="fp" id="fpText">指纹：----</span>
+      &nbsp;·&nbsp; <span id="keyHint">密钥只在内存中参与运算，不会写入磁盘或网络</span>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="genKey">一键生成密钥</button>
+      <button type="button" id="copyKey">复制密钥</button>
+      <button type="button" class="ghost" id="clearKey">清空</button>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>02 / 加密 <em>明文 + 密钥 → 密文</em></h2>
+      <label for="plainInput">明文 / PLAINTEXT</label>
+      <textarea id="plainInput" spellcheck="false" placeholder="在这里输入要加密的内容"></textarea>
+      <div class="meta" id="plainCount">0 字符 · 0 字节</div>
+      <div class="row"><button type="button" class="primary" id="doEncrypt">加密 →</button></div>
+      <div class="status info" id="encStatus">等待输入。</div>
+      <div class="divider"></div>
+      <label for="cipherOut">密文 / CIPHERTEXT</label>
+      <textarea id="cipherOut" class="out" spellcheck="false" readonly></textarea>
+      <div class="row tight"><button type="button" id="copyCipher">复制密文</button></div>
+    </section>
+
+    <section class="card">
+      <h2>03 / 解密 <em>密文 + 密钥 → 明文</em></h2>
+      <label for="cipherInput">密文 / CIPHERTEXT</label>
+      <textarea id="cipherInput" spellcheck="false" placeholder="粘贴 OFFCIPHER:1:... 格式的密文"></textarea>
+      <div class="meta" id="cipherCount">0 字符</div>
+      <div class="row"><button type="button" class="primary" id="doDecrypt">解密 →</button></div>
+      <div class="status info" id="decStatus">等待输入。</div>
+      <div class="divider"></div>
+      <label for="plainOut">明文 / PLAINTEXT <span class="mono-mark">[带醒目标识]</span></label>
+      <textarea id="plainOut" class="out plainout" spellcheck="false" readonly></textarea>
+      <div class="row tight"><button type="button" id="copyPlain">复制明文</button></div>
+
+      <div class="divider"></div>
+      <label for="newKeyInput">换钥重加密 / ROTATE <em style="color:var(--dim);font-style:normal;letter-spacing:0">用当前密钥解密，再用新密钥加密</em></label>
+      <input type="text" id="newKeyInput" autocomplete="off" spellcheck="false" placeholder="输入新密钥">
+      <div class="row tight"><button type="button" id="doRotate">换钥并重加密 →</button></div>
+      <div class="status info" id="rotStatus">换钥后请把新密钥交给接收方。</div>
+    </section>
+  </div>
+
+  <footer>
+    <span><span class="dot">●</span> 零网络：CSP connect-src 'none' + 运行时 API 封禁</span>
+    <span>随机盐 16B / IV 12B / 标签 128bit</span>
+    <span>解密结果带 <span class="mono-mark">&gt;&gt;&gt; PLAINTEXT RECOVERED &lt;&lt;&lt;</span> 标识</span>
+    <button type="button" class="ghost" id="selfTest">运行自检</button>
+  </footer>
+
+</div>
+
+<script>
+/* 网络封禁：在任何业务逻辑之前执行。外部连接能力被彻底移除。 */
+(function () {
+  var blocked = ['f' + 'etch', 'XMLHttp' + 'Request', 'Web' + 'Socket', 'Event' + 'Source',
+    'Worker', 'Shared' + 'Worker', 'Service' + 'Worker', 'Notification', 'import' + 'Scripts'];
+  function boom(name) { return function () { throw new Error('NETWORK DISABLED: ' + name); }; }
+  blocked.forEach(function (n) {
+    try { if (typeof globalThis[n] !== 'undefined') globalThis[n] = boom(n); } catch (e) {}
+  });
+  try { navigator.sendBeacon = boom('sendBeacon'); } catch (e) {}
+  try { navigator.serviceWorker.register = boom('serviceWorker.register'); } catch (e) {}
+  try { HTMLFormElement.prototype.submit = boom('form.submit'); } catch (e) {}
+  try { window.open = boom('window.open'); } catch (e) {}
+  globalThis.__NETWORK_LOCKED__ = true;
+})();
+</script>
+
+<script id="offcipher-core">
+/* 加密核心：只依赖 Web Crypto，可被 Node 单独提取测试 */
+(function (root) {
+  'use strict';
+  var MAGIC = 'OFFCIPHER', VERSION = '1', ITER = 210000;
+  var enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
+  var AAD = enc.encode(MAGIC + ':' + VERSION);
+
+  function b64u(bytes) {
+    var s = '', i;
+    for (i = 0; i < bytes.length; i += 32768) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64u(str) {
+    if (!/^[A-Za-z0-9_-]+$/.test(str)) throw new Error('BAD_FORMAT');
+    var s = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function derive(key, salt) {
+    return crypto.subtle.importKey('raw', enc.encode(key), 'PBKDF2', false, ['deriveKey'])
+      .then(function (base) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: ITER, hash: 'SHA-256' },
+          base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+        );
+      });
+  }
+  async function encrypt(plain, key) {
+    if (typeof key !== 'string' || key.length === 0) throw new Error('KEY_EMPTY');
+    if (typeof plain !== 'string') throw new Error('BAD_PLAIN');
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ck = await derive(key, salt);
+    var buf = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv, additionalData: AAD, tagLength: 128 },
+      ck, enc.encode(plain)
+    );
+    return [MAGIC, VERSION, b64u(salt), b64u(iv), b64u(new Uint8Array(buf))].join(':');
+  }
+  async function decrypt(cipher, key) {
+    if (typeof key !== 'string' || key.length === 0) throw new Error('KEY_EMPTY');
+    var p = String(cipher).trim().split(':');
+    if (p.length !== 5 || p[0] !== MAGIC || p[1] !== VERSION) throw new Error('BAD_FORMAT');
+    var salt = unb64u(p[2]), iv = unb64u(p[3]), ct = unb64u(p[4]);
+    if (salt.length !== 16 || iv.length !== 12 || ct.length < 16) throw new Error('BAD_FORMAT');
+    var ck = await derive(key, salt);
+    var buf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv, additionalData: AAD, tagLength: 128 }, ck, ct
+    );
+    return dec.decode(buf);
+  }
+  function genKey() {
+    var raw = crypto.getRandomValues(new Uint8Array(30));
+    var s = b64u(raw), groups = [], i;
+    for (i = 0; i < s.length; i += 8) groups.push(s.slice(i, i + 8));
+    return 'OK1-' + groups.join('-');
+  }
+  async function fingerprint(key) {
+    var d = await crypto.subtle.digest('SHA-256', enc.encode(String(key)));
+    var h = Array.prototype.map.call(new Uint8Array(d).slice(0, 4), function (b) {
+      return ('0' + b.toString(16)).slice(-2);
+    }).join('').toUpperCase();
+    return h;
+  }
+  root.OffCipher = {
+    encrypt: encrypt, decrypt: decrypt, genKey: genKey,
+    fingerprint: fingerprint, ITER: ITER, VERSION: VERSION, MAGIC: MAGIC,
+    _b64u: b64u, _unb64u: unb64u
+  };
+})(globalThis);
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var C = globalThis.OffCipher;
+  var BANNER = '============================================================\n' +
+               '>>>  PLAINTEXT RECOVERED  <<<   [ KEY OK / OFFLINE ]\n' +
+               '============================================================\n\n';
+  var hasCrypto = !!(globalThis.crypto && crypto.subtle);
+
+  function say(el, msg, kind) {
+    el.textContent = msg;
+    el.className = 'status ' + (kind || 'info');
+  }
+  function setBadge() {
+    var b = $('netBadge');
+    if (globalThis.__NETWORK_LOCKED__) {
+      b.textContent = '网络：已封禁'; b.className = 'badge on';
+    } else {
+      b.textContent = '网络：未封禁'; b.className = 'badge warn';
+    }
+  }
+  function bytesOf(s) { return new TextEncoder().encode(s).length; }
+  function key() { return $('keyInput').value; }
+  function needKey() {
+    if (!hasCrypto) { say($('encStatus'), '浏览器不支持 Web Crypto。请用 https 页面或本地 file:// 打开。', 'err'); return false; }
+    if (!key()) { say($('encStatus'), '请先输入或生成密钥。', 'err'); say($('decStatus'), '请先输入或生成密钥。', 'err'); return false; }
+    return true;
+  }
+  async function updateFp() {
+    var fp = $('fpText');
+    if (!hasCrypto || !key()) { fp.textContent = '指纹：----'; return; }
+    try { fp.textContent = '指纹：' + await C.fingerprint(key()); }
+    catch (e) { fp.textContent = '指纹：----'; }
+  }
+  function fallbackCopy(text) {
+    var t = document.createElement('textarea');
+    t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(t);
+  }
+  async function copy(text, msg, el) {
+    if (!text) { say(el, '没有可复制的内容。', 'err'); return; }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+      else fallbackCopy(text);
+      say(el, msg, 'ok');
+    } catch (e) {
+      fallbackCopy(text);
+      say(el, msg, 'ok');
+    }
+  }
+
+  $('keyInput').addEventListener('input', function () {
+    updateFp();
+    $('keyHint').textContent = '长度 ' + key().length + ' 字符 · 只在内存中参与运算';
+  });
+  $('toggleKey').addEventListener('click', function () {
+    var i = $('keyInput');
+    var show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    this.textContent = show ? '隐藏' : '显示';
+  });
+  $('genKey').addEventListener('click', function () {
+    if (!hasCrypto) { say($('encStatus'), '浏览器不支持安全随机数。', 'err'); return; }
+    $('keyInput').value = C.genKey();
+    $('keyInput').type = 'text';
+    $('toggleKey').textContent = '隐藏';
+    $('keyHint').textContent = '新密钥已生成 · 长度 ' + key().length + ' 字符';
+    updateFp();
+    say($('encStatus'), '密钥已生成。请妥善保存，丢失后无法恢复。', 'ok');
+  });
+  $('clearKey').addEventListener('click', function () {
+    $('keyInput').value = '';
+    $('newKeyInput').value = '';
+    $('keyHint').textContent = '密钥已清空';
+    updateFp();
+  });
+  $('copyKey').addEventListener('click', function () { copy(key(), '密钥已复制。', $('encStatus')); });
+
+  $('plainInput').addEventListener('input', function () {
+    $('plainCount').textContent = this.value.length + ' 字符 · ' + bytesOf(this.value) + ' 字节';
+  });
+  $('cipherInput').addEventListener('input', function () {
+    $('cipherCount').textContent = this.value.length + ' 字符';
+  });
+
+  $('doEncrypt').addEventListener('click', async function () {
+    if (!needKey()) return;
+    var text = $('plainInput').value;
+    say($('encStatus'), '加密中…', 'info');
+    try {
+      var out = await C.encrypt(text, key());
+      $('cipherOut').value = out;
+      say($('encStatus'), '加密完成 · 密文 ' + out.length + ' 字符 · 可安全复制传输。', 'ok');
+    } catch (e) {
+      $('cipherOut').value = '';
+      say($('encStatus'), '加密失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  });
+  $('doDecrypt').addEventListener('click', async function () {
+    if (!needKey()) return;
+    var text = $('cipherInput').value.trim();
+    if (!text) { say($('decStatus'), '请先粘贴密文。', 'err'); return; }
+    say($('decStatus'), '解密中…（密钥派生约需 0.2 秒）', 'info');
+    try {
+      var raw = await C.decrypt(text, key());
+      $('plainOut').value = BANNER + raw;
+      say($('decStatus'), '解密成功 · 密钥正确 · 数据完整（GCM 校验通过）。', 'ok');
+    } catch (e) {
+      $('plainOut').value = '';
+      say($('decStatus'), '解密失败：密钥错误、密文不完整或已被篡改。', 'err');
+    }
+  });
+
+  $('doRotate').addEventListener('click', async function () {
+    if (!needKey()) return;
+    var nk = $('newKeyInput').value;
+    if (!nk) { say($('rotStatus'), '请先输入新密钥。', 'err'); return; }
+    var c = $('cipherInput').value.trim();
+    if (!c) { say($('rotStatus'), '请先在上方粘贴待换钥的密文。', 'err'); return; }
+    say($('rotStatus'), ' decrypt → re-encrypt 中…', 'info');
+    try {
+      var raw = await C.decrypt(c, key());
+      var fresh = await C.encrypt(raw, nk);
+      $('cipherInput').value = fresh;
+      $('cipherCount').textContent = fresh.length + ' 字符';
+      $('plainOut').value = BANNER + raw;
+      $('keyInput').value = nk;
+      $('newKeyInput').value = '';
+      updateFp();
+      say($('rotStatus'), '换钥完成 · 当前密钥已切换为新密钥，密文已更新。', 'ok');
+      say($('decStatus'), '换钥完成，请用新密钥解密新密文。', 'ok');
+    } catch (e) {
+      say($('rotStatus'), '换钥失败：原密钥错误或密文损坏。', 'err');
+    }
+  });
+
+  $('copyCipher').addEventListener('click', function () { copy($('cipherOut').value, '密文已复制。', $('encStatus')); });
+  $('copyPlain').addEventListener('click', function () { copy($('plainOut').value, '明文（含标识）已复制。', $('decStatus')); });
+
+  $('selfTest').addEventListener('click', async function () {
+    var btn = this; btn.disabled = true;
+    try {
+      var k = C.genKey(), text = 'SELF-TEST 中文测试 🔒 ' + Date.now();
+      var c = await C.encrypt(text, k);
+      var p = await C.decrypt(c, k);
+      var bad = false;
+      try { await C.decrypt(c, C.genKey()); } catch (e) { bad = true; }
+      var ok = (p === text) && bad && c.indexOf('OFFCIPHER:1:') === 0;
+      btn.textContent = ok ? '自检通过 ✓' : '自检失败 ✗';
+      say($('encStatus'), ok ? '自检通过：往返一致，错误密钥被拒绝，网络封禁=' + !!globalThis.__NETWORK_LOCKED__ : '自检失败。', ok ? 'ok' : 'err');
+    } catch (e) {
+      btn.textContent = '自检失败 ✗';
+      say($('encStatus'), '自检异常：' + e.message, 'err');
+    } finally {
+      btn.disabled = false;
+      setTimeout(function () { btn.textContent = '运行自检'; }, 2600);
+    }
+  });
+
+  setBadge();
+  updateFp();
+  if (!hasCrypto) {
+    say($('encStatus'), '当前环境不支持 Web Crypto，请用 https 或 file:// 打开。', 'err');
+    say($('decStatus'), '当前环境不支持 Web Crypto，请用 https 或 file:// 打开。', 'err');
+  }
+})();
+</script>
+</body>
+</html>
