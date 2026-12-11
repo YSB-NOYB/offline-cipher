@@ -160,7 +160,7 @@
     <section class="card">
       <h2>03 / 解密 <em>密文 + 密钥 → 明文</em></h2>
       <label for="cipherInput">密文 / CIPHERTEXT</label>
-      <textarea id="cipherInput" spellcheck="false" placeholder="粘贴 OFFCIPHER:1:... 格式的密文"></textarea>
+      <textarea id="cipherInput" spellcheck="false" placeholder="粘贴密文（带 SEALED 横幅可直接粘贴）"></textarea>
       <div class="meta" id="cipherCount">0 字符</div>
       <div class="row"><button type="button" class="primary" id="doDecrypt">解密 →</button></div>
       <div class="status info" id="decStatus">等待输入。</div>
@@ -180,7 +180,7 @@
   <footer>
     <span><span class="dot">●</span> 零网络：CSP connect-src 'none' + 运行时 API 封禁</span>
     <span>随机盐 16B / IV 12B / 标签 128bit</span>
-    <span>解密结果带 <span class="mono-mark">&gt;&gt;&gt; PLAINTEXT RECOVERED &lt;&lt;&lt;</span> 标识</span>
+    <span>密文 <span class="mono-mark">&gt;&gt;&gt; CIPHERTEXT SEALED &lt;&lt;&lt;</span> / 明文 <span class="mono-mark">&gt;&gt;&gt; PLAINTEXT RECOVERED &lt;&lt;&lt;</span> 均有醒目标识</span>
     <button type="button" class="ghost" id="selfTest">运行自检</button>
   </footer>
 
@@ -249,7 +249,9 @@
   }
   async function decrypt(cipher, key) {
     if (typeof key !== 'string' || key.length === 0) throw new Error('KEY_EMPTY');
-    var p = String(cipher).trim().split(':');
+    var m = String(cipher).match(/OFFCIPHER:1:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+/);
+    if (!m) throw new Error('BAD_FORMAT');
+    var p = m[0].split(':');
     if (p.length !== 5 || p[0] !== MAGIC || p[1] !== VERSION) throw new Error('BAD_FORMAT');
     var salt = unb64u(p[2]), iv = unb64u(p[3]), ct = unb64u(p[4]);
     if (salt.length !== 16 || iv.length !== 12 || ct.length < 16) throw new Error('BAD_FORMAT');
@@ -288,6 +290,9 @@
   var BANNER = '============================================================\n' +
                '>>>  PLAINTEXT RECOVERED  <<<   [ KEY OK / OFFLINE ]\n' +
                '============================================================\n\n';
+  var CBANNER = '============================================================\n' +
+                '>>>  CIPHERTEXT SEALED  <<<   [ ENCRYPTED / SAFE TO SEND ]\n' +
+                '============================================================\n\n';
   var hasCrypto = !!(globalThis.crypto && crypto.subtle);
 
   function say(el, msg, kind) {
@@ -374,7 +379,7 @@
     say($('encStatus'), '加密中…', 'info');
     try {
       var out = await C.encrypt(text, key());
-      $('cipherOut').value = out;
+      $('cipherOut').value = CBANNER + out;
       say($('encStatus'), '加密完成 · 密文 ' + out.length + ' 字符 · 可安全复制传输。', 'ok');
     } catch (e) {
       $('cipherOut').value = '';
@@ -406,8 +411,8 @@
     try {
       var raw = await C.decrypt(c, key());
       var fresh = await C.encrypt(raw, nk);
-      $('cipherInput').value = fresh;
-      $('cipherCount').textContent = fresh.length + ' 字符';
+      $('cipherInput').value = CBANNER + fresh;
+      $('cipherCount').textContent = $('cipherInput').value.length + ' 字符';
       $('plainOut').value = BANNER + raw;
       $('keyInput').value = nk;
       $('newKeyInput').value = '';
@@ -428,9 +433,10 @@
       var k = C.genKey(), text = 'SELF-TEST 中文测试 🔒 ' + Date.now();
       var c = await C.encrypt(text, k);
       var p = await C.decrypt(c, k);
+      var wrapped = await C.decrypt(CBANNER + c, k);
       var bad = false;
       try { await C.decrypt(c, C.genKey()); } catch (e) { bad = true; }
-      var ok = (p === text) && bad && c.indexOf('OFFCIPHER:1:') === 0;
+      var ok = (p === text) && (wrapped === text) && bad && c.indexOf('OFFCIPHER:1:') === 0;
       btn.textContent = ok ? '自检通过 ✓' : '自检失败 ✗';
       say($('encStatus'), ok ? '自检通过：往返一致，错误密钥被拒绝，网络封禁=' + !!globalThis.__NETWORK_LOCKED__ : '自检失败。', ok ? 'ok' : 'err');
     } catch (e) {
